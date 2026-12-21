@@ -1,0 +1,6 @@
+{
+  "name": "First Love Delivery Management System (FL-DMS)",
+  "description": "Standalone delivery management, courier run tracking, Excel import inspection, and proof-of-delivery web application for First Love Patisserie.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Firebase Storage rules for FL-DMS proof-of-delivery photos.
+// Deploy these in Firebase Console -> Storage -> Rules if Storage uploads are enabled on your bucket.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny everything by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Proof-of-delivery images scoped under delivery_proofs/{deliveryId}/{fileName}
+    // Restricts size to 5 MB and MIME type strictly to safe raster images.
+    match /delivery_proofs/{deliveryId}/{fileName} {
+      allow read: if request.auth != null && request.auth.token.email_verified == true;
+      allow create: if deliveryId.matches('^[a-zA-Z0-9_\\-]+$')
+                    && fileName.matches('^[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$')
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,459 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidToken(token) {
+      return token is string && token.size() == 64 && token.matches('^[a-f0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true
+          && request.auth.token.email.lower() == 'firstlove.project26@gmail.com')
+        || (request.auth.token.firebase.sign_in_provider == 'password'
+          && request.auth.token.email.lower() == 'coordinator@firstlove.dms')
+      );
+    }
+
+    function hasUserProfile() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (hasUserProfile() && userProfile().role == 'admin' && userProfile().active == true);
+    }
+
+    function isOps() {
+      return isAdmin()
+        || (hasUserProfile() && userProfile().active == true && userProfile().role in ['admin', 'operations']);
+    }
+
+    function isStaff() {
+      return isAdmin()
+        || (hasUserProfile() && userProfile().active == true && userProfile().role in ['admin', 'operations', 'viewer']);
+    }
+
+    function isActiveCourierToken(token) {
+      return isValidToken(token)
+        && exists(/databases/$(database)/documents/courier_links/$(token))
+        && get(/databases/$(database)/documents/courier_links/$(token)).data.active == true;
+    }
+
+    function courierLink(token) {
+      return get(/databases/$(database)/documents/courier_links/$(token)).data;
+    }
+
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidOutlet(data) {
+      return data.keys().hasAll(['code', 'name', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'address', 'phone', 'active', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optString(data, 'address', 300)
+        && optString(data, 'phone', 40)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourier(data) {
+      return data.keys().hasAll(['courierCode', 'name', 'phone', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['courierCode', 'name', 'phone', 'active', 'notes', 'createdAt', 'updatedAt'])
+        && data.courierCode is string && data.courierCode.size() >= 1 && data.courierCode.size() <= 40 && data.courierCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40
+        && optString(data, 'notes', 400)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'operations', 'viewer']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDelivery(data) {
+      return data.keys().hasAll(['deliveryNumber', 'deliveryDate', 'outletId', 'recipient', 'address', 'quantity', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'deliveryNumber', 'deliveryDate', 'outletId', 'outletName', 'recipient', 'phone', 'address',
+          'itemDescription', 'quantity', 'items', 'notes', 'courierId', 'courierName',
+          'runId', 'runNumber', 'runAccessToken', 'lastActionToken', 'status', 'importBatchId',
+          'rawSourceData', 'lastProofId', 'receivedBy', 'failureReason', 'failureNote',
+          'startedAt', 'deliveredAt', 'failedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.deliveryNumber is string && data.deliveryNumber.size() >= 1 && data.deliveryNumber.size() <= 80
+        && data.deliveryDate is timestamp
+        && data.outletId is string && data.outletId.size() <= 128
+        && optString(data, 'outletName', 120)
+        && data.recipient is string && data.recipient.size() >= 1 && data.recipient.size() <= 160
+        && optString(data, 'phone', 60)
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 500
+        && optString(data, 'itemDescription', 500)
+        && (data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000)
+        && (!('items' in data) || (data.items is list && data.items.size() <= 50))
+        && optString(data, 'notes', 600)
+        && optString(data, 'courierId', 128)
+        && optString(data, 'courierName', 120)
+        && optString(data, 'runId', 128)
+        && optString(data, 'runNumber', 60)
+        && optString(data, 'runAccessToken', 64)
+        && optString(data, 'lastActionToken', 64)
+        && data.status in ['pending', 'assigned', 'in_transit', 'delivered', 'failed', 'returned']
+        && optString(data, 'importBatchId', 128)
+        && (!('rawSourceData' in data) || (data.rawSourceData is map && data.rawSourceData.size() <= 60))
+        && optString(data, 'lastProofId', 128)
+        && optString(data, 'receivedBy', 120)
+        && optString(data, 'failureReason', 160)
+        && optString(data, 'failureNote', 500)
+        && optTimestamp(data, 'startedAt')
+        && optTimestamp(data, 'deliveredAt')
+        && optTimestamp(data, 'failedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRun(data) {
+      return data.keys().hasAll(['runNumber', 'courierId', 'courierName', 'deliveryIds', 'accessToken', 'active', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'runNumber', 'courierId', 'courierName', 'courierPhone', 'deliveryIds', 'accessToken',
+          'active', 'status', 'createdBy', 'createdByName', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.runNumber is string && data.runNumber.size() >= 1 && data.runNumber.size() <= 60
+        && data.courierId is string && isValidId(data.courierId)
+        && data.courierName is string && data.courierName.size() >= 1 && data.courierName.size() <= 120
+        && optString(data, 'courierPhone', 40)
+        && data.deliveryIds is list && data.deliveryIds.size() >= 1 && data.deliveryIds.size() <= 100
+        && data.deliveryIds[0] is string
+        && isValidToken(data.accessToken)
+        && data.active is bool
+        && data.status in ['assigned', 'in_transit', 'completed', 'cancelled']
+        && optString(data, 'createdBy', 128)
+        && optString(data, 'createdByName', 120)
+        && optString(data, 'notes', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourierLink(data) {
+      return data.keys().hasAll(['runId', 'runNumber', 'courierId', 'courierName', 'active', 'runStatus', 'deliveryIds', 'stops', 'itemsStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'runId', 'runNumber', 'courierId', 'courierName', 'active', 'runStatus',
+          'deliveryIds', 'stops', 'itemsStatus', 'startedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.runId is string && isValidId(data.runId)
+        && data.runNumber is string && data.runNumber.size() >= 1 && data.runNumber.size() <= 60
+        && data.courierId is string && isValidId(data.courierId)
+        && data.courierName is string && data.courierName.size() >= 1 && data.courierName.size() <= 120
+        && data.active is bool
+        && data.runStatus in ['assigned', 'in_transit', 'completed', 'cancelled']
+        && data.deliveryIds is list && data.deliveryIds.size() >= 1 && data.deliveryIds.size() <= 100
+        && data.deliveryIds[0] is string
+        && data.stops is list && data.stops.size() >= 1 && data.stops.size() <= 100
+        && data.itemsStatus is map && data.itemsStatus.size() <= 100
+        && optTimestamp(data, 'startedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProof(data) {
+      return data.keys().hasAll(['deliveryId', 'deliveryNumber', 'runId', 'courierId', 'receivedBy', 'photoPath', 'photoUrl', 'deliveredAt', 'createdAt'])
+        && data.keys().hasOnly([
+          'deliveryId', 'deliveryNumber', 'runId', 'courierId', 'courierName',
+          'recipientCompany', 'receivedBy', 'photoPath', 'photoUrl', 'accessToken',
+          'deliveredAt', 'createdAt'
+        ])
+        && data.deliveryId is string && isValidId(data.deliveryId)
+        && data.deliveryNumber is string && data.deliveryNumber.size() >= 1 && data.deliveryNumber.size() <= 80
+        && data.runId is string && isValidId(data.runId)
+        && data.courierId is string && isValidId(data.courierId)
+        && optString(data, 'courierName', 120)
+        && optString(data, 'recipientCompany', 160)
+        && data.receivedBy is string && data.receivedBy.size() >= 1 && data.receivedBy.size() <= 120
+        && data.photoPath is string && data.photoPath.size() >= 1 && data.photoPath.size() <= 300
+        && data.photoUrl is string && data.photoUrl.size() >= 1 && data.photoUrl.size() <= 1000
+        && data.photoUrl.matches('^https://.*')
+        && optString(data, 'accessToken', 64)
+        && data.deliveredAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll(['batchCode', 'filename', 'totalRows', 'successCount', 'failedCount', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'batchCode', 'filename', 'sheetName', 'headerRow', 'uploadedBy', 'uploadedByName',
+          'totalRows', 'successCount', 'failedCount', 'duplicateCount', 'status', 'mappingId', 'createdAt'
+        ])
+        && data.batchCode is string && data.batchCode.size() >= 1 && data.batchCode.size() <= 60
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 200
+        && optString(data, 'sheetName', 120)
+        && (!('headerRow' in data) || (data.headerRow is number && data.headerRow >= 0 && data.headerRow <= 500))
+        && optString(data, 'uploadedBy', 128)
+        && optString(data, 'uploadedByName', 120)
+        && (data.totalRows is number && data.totalRows >= 0 && data.totalRows <= 100000)
+        && (data.successCount is number && data.successCount >= 0 && data.successCount <= 100000)
+        && (data.failedCount is number && data.failedCount >= 0 && data.failedCount <= 100000)
+        && (!('duplicateCount' in data) || (data.duplicateCount is number && data.duplicateCount >= 0 && data.duplicateCount <= 100000))
+        && data.status in ['completed', 'partial', 'failed']
+        && optString(data, 'mappingId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportMapping(data) {
+      return data.keys().hasAll(['name', 'headerRow', 'columnMap', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'sheetName', 'headerRow', 'columnMap', 'dateFormatHint', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optString(data, 'sheetName', 120)
+        && (data.headerRow is number && data.headerRow >= 0 && data.headerRow <= 500)
+        && (data.columnMap is map && data.columnMap.size() <= 40)
+        && optString(data, 'dateFormatHint', 40)
+        && optString(data, 'createdBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'userId', 'userRole', 'timestamp'])
+        && data.keys().hasOnly([
+          'action', 'userId', 'userName', 'userRole', 'deliveryId', 'deliveryNumber',
+          'accessToken', 'summary', 'previousValue', 'newValue', 'timestamp'
+        ])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && optString(data, 'userName', 120)
+        && data.userRole is string && data.userRole.size() >= 1 && data.userRole.size() <= 40
+        && optString(data, 'deliveryId', 128)
+        && optString(data, 'deliveryNumber', 80)
+        && optString(data, 'accessToken', 64)
+        && optString(data, 'summary', 400)
+        && optString(data, 'previousValue', 1200)
+        && optString(data, 'newValue', 1200)
+        && data.timestamp is timestamp;
+    }
+
+    // --- Courier Token-Gated Transition Helpers ---
+    function isValidCourierDeliveryAction(deliveryId) {
+      return ('runAccessToken' in existing())
+        && isActiveCourierToken(existing().runAccessToken)
+        && ('lastActionToken' in incoming())
+        && incoming().lastActionToken == existing().runAccessToken
+        && incoming().updatedAt == request.time
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Start delivery run (assigned -> in_transit)
+          (existing().status == 'assigned'
+            && incoming().status == 'in_transit'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAt', 'updatedAt', 'lastActionToken'])
+            && ('startedAt' in incoming()) && incoming().startedAt == request.time)
+          ||
+          // Action 2: Submit Proof of Delivery (assigned/in_transit -> delivered)
+          (existing().status in ['assigned', 'in_transit']
+            && incoming().status == 'delivered'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receivedBy', 'lastProofId', 'deliveredAt', 'updatedAt', 'lastActionToken'])
+            && ('receivedBy' in incoming()) && incoming().receivedBy.size() >= 1
+            && ('lastProofId' in incoming()) && isValidId(incoming().lastProofId)
+            && ('deliveredAt' in incoming()) && incoming().deliveredAt == request.time
+            && existsAfter(/databases/$(database)/documents/delivery_proofs/$(incoming().lastProofId))
+            && getAfter(/databases/$(database)/documents/delivery_proofs/$(incoming().lastProofId)).data.deliveryId == deliveryId
+            && getAfter(/databases/$(database)/documents/delivery_proofs/$(incoming().lastProofId)).data.receivedBy == incoming().receivedBy)
+          ||
+          // Action 3: Report failed delivery (assigned/in_transit -> failed)
+          (existing().status in ['assigned', 'in_transit']
+            && incoming().status == 'failed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'failureReason', 'failureNote', 'failedAt', 'updatedAt', 'lastActionToken'])
+            && ('failureReason' in incoming()) && incoming().failureReason.size() >= 1
+            && ('failedAt' in incoming()) && incoming().failedAt == request.time)
+        );
+    }
+
+    function isValidCourierProofCreate(proofId, data) {
+      return ('accessToken' in data)
+        && isActiveCourierToken(data.accessToken)
+        && data.runId == courierLink(data.accessToken).runId
+        && data.courierId == courierLink(data.accessToken).courierId
+        && (data.deliveryId in courierLink(data.accessToken).deliveryIds)
+        && data.deliveredAt == request.time
+        && data.createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/deliveries/$(data.deliveryId))
+        && getAfter(/databases/$(database)/documents/deliveries/$(data.deliveryId)).data.status == 'delivered'
+        && getAfter(/databases/$(database)/documents/deliveries/$(data.deliveryId)).data.lastProofId == proofId;
+    }
+
+    function isValidCourierLinkSync() {
+      return existing().active == true
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().runId == existing().runId
+        && incoming().courierId == existing().courierId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['itemsStatus', 'startedAt', 'runStatus', 'updatedAt']);
+    }
+
+    function isValidCourierAuditLog(data) {
+      return ('accessToken' in data)
+        && isActiveCourierToken(data.accessToken)
+        && data.userRole == 'courier'
+        && data.userId == courierLink(data.accessToken).courierId
+        && data.action in ['DELIVERY_STARTED', 'PROOF_SUBMITTED', 'DELIVERY_FAILED']
+        && data.timestamp == request.time;
+    }
+
+    // --- Collection Rules ---
+    match /outlets/{outletId} {
+      allow get: if isValidId(outletId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(outletId) && isValidOutlet(incoming()) && isAdmin()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(outletId) && isValidOutlet(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(outletId) && isAdmin();
+    }
+
+    match /couriers/{courierId} {
+      allow get: if isValidId(courierId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(courierId) && isValidCourier(incoming()) && isOps()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(courierId) && isValidCourier(incoming()) && isOps()
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(courierId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerified() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isValidUser(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && (isAdmin() || (isBootstrappedAdmin() && request.auth.uid == userId));
+      allow update: if isValidId(userId) && isValidUser(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin() && request.auth.uid != userId;
+    }
+
+    match /deliveries/{deliveryId} {
+      allow get: if isValidId(deliveryId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(deliveryId) && isValidDelivery(incoming()) && isOps()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(deliveryId) && isValidDelivery(incoming()) && (
+        (isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time)
+        || (isOps() && existing().status in ['pending', 'assigned', 'in_transit', 'failed']
+            && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time)
+        || isValidCourierDeliveryAction(deliveryId)
+      );
+      allow delete: if isValidId(deliveryId) && isAdmin();
+    }
+
+    match /delivery_runs/{runId} {
+      allow get: if isValidId(runId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(runId) && isValidRun(incoming()) && isOps()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(runId) && isValidRun(incoming()) && isOps()
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(runId) && isAdmin();
+    }
+
+    match /courier_links/{accessToken} {
+      allow get: if isValidToken(accessToken) || isStaff();
+      allow list: if isStaff();
+      allow create: if isValidToken(accessToken) && isValidCourierLink(incoming()) && isOps()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidToken(accessToken) && isValidCourierLink(incoming()) && (
+        (isOps() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time)
+        || isValidCourierLinkSync()
+      );
+      allow delete: if isValidToken(accessToken) && isAdmin();
+    }
+
+    match /delivery_proofs/{proofId} {
+      allow get: if isValidId(proofId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(proofId) && isValidProof(incoming()) && (
+        (isAdmin() && incoming().deliveredAt == request.time && incoming().createdAt == request.time)
+        || isValidCourierProofCreate(proofId, incoming())
+      );
+      allow update: if isValidId(proofId) && isValidProof(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /import_batches/{batchId} {
+      allow get: if isValidId(batchId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(batchId) && isValidImportBatch(incoming()) && isOps()
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(batchId) && isAdmin();
+    }
+
+    match /import_mappings/{mappingId} {
+      allow get: if isValidId(mappingId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(mappingId) && isValidImportMapping(incoming()) && isOps()
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(mappingId) && isValidImportMapping(incoming()) && isOps()
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(mappingId) && isOps();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(logId) && isValidAuditLog(incoming()) && (
+        (isOps() && incoming().userId == request.auth.uid && incoming().timestamp == request.time)
+        || isValidCourierAuditLog(incoming())
+      );
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

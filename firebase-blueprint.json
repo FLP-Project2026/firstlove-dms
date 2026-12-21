@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "Outlet": {
+      "title": "Outlet",
+      "description": "First Love Patisserie originating outlet or kitchen branch.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "active", "createdAt", "updatedAt"]
+    },
+    "Courier": {
+      "title": "Courier",
+      "description": "Master courier record for product delivery assignments.",
+      "type": "object",
+      "properties": {
+        "courierCode": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courierCode", "name", "phone", "active", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Head Office staff account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "operations", "viewer"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Individual delivery order tracked from pending to delivered, failed, or returned.",
+      "type": "object",
+      "properties": {
+        "deliveryNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "deliveryDate": { "type": "string", "format": "date-time" },
+        "outletId": { "type": "string", "maxLength": 128 },
+        "outletName": { "type": "string", "maxLength": 120 },
+        "recipient": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "itemDescription": { "type": "string", "maxLength": 500 },
+        "quantity": { "type": "number" },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "courierId": { "type": "string", "maxLength": 128 },
+        "courierName": { "type": "string", "maxLength": 120 },
+        "runId": { "type": "string", "maxLength": 128 },
+        "runNumber": { "type": "string", "maxLength": 60 },
+        "runAccessToken": { "type": "string", "maxLength": 64 },
+        "lastActionToken": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "assigned", "in_transit", "delivered", "failed", "returned"] },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "rawSourceData": { "type": "object" },
+        "lastProofId": { "type": "string", "maxLength": 128 },
+        "receivedBy": { "type": "string", "maxLength": 120 },
+        "failureReason": { "type": "string", "maxLength": 160 },
+        "failureNote": { "type": "string", "maxLength": 500 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "failedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deliveryNumber", "deliveryDate", "outletId", "recipient", "address", "quantity", "status", "createdAt", "updatedAt"]
+    },
+    "DeliveryRun": {
+      "title": "DeliveryRun",
+      "description": "Batch of deliveries assigned to one courier under a single secure access link.",
+      "type": "object",
+      "properties": {
+        "runNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "courierId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "courierPhone": { "type": "string", "maxLength": 40 },
+        "deliveryIds": { "type": "array" },
+        "accessToken": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "active": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["assigned", "in_transit", "completed", "cancelled"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["runNumber", "courierId", "courierName", "deliveryIds", "accessToken", "active", "status", "createdAt", "updatedAt"]
+    },
+    "CourierLink": {
+      "title": "CourierLink",
+      "description": "Secret-token-keyed run manifest exposed strictly via exact token lookup for mobile couriers.",
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "runNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "courierId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "runStatus": { "type": "string", "enum": ["assigned", "in_transit", "completed", "cancelled"] },
+        "deliveryIds": { "type": "array" },
+        "stops": { "type": "array" },
+        "itemsStatus": { "type": "object" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["runId", "runNumber", "courierId", "courierName", "active", "runStatus", "deliveryIds", "stops", "itemsStatus", "createdAt", "updatedAt"]
+    },
+    "DeliveryProof": {
+      "title": "DeliveryProof",
+      "description": "Immutable proof of delivery record referencing a Firebase Storage photo path.",
+      "type": "object",
+      "properties": {
+        "deliveryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deliveryNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courierId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courierName": { "type": "string", "maxLength": 120 },
+        "recipientCompany": { "type": "string", "maxLength": 160 },
+        "receivedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoPath": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "photoUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "accessToken": { "type": "string", "maxLength": 64 },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deliveryId", "deliveryNumber", "runId", "courierId", "receivedBy", "photoPath", "photoUrl", "deliveredAt", "createdAt"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Record of an uploaded Excel file inspection and import execution.",
+      "type": "object",
+      "properties": {
+        "batchCode": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sheetName": { "type": "string", "maxLength": 120 },
+        "headerRow": { "type": "number" },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "totalRows": { "type": "number" },
+        "successCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "duplicateCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "partial", "failed"] },
+        "mappingId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batchCode", "filename", "totalRows", "successCount", "failedCount", "status", "createdAt"]
+    },
+    "ImportMapping": {
+      "title": "ImportMapping",
+      "description": "Reusable saved column mapping between an external Excel export and FL-DMS fields.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sheetName": { "type": "string", "maxLength": 120 },
+        "headerRow": { "type": "number" },
+        "columnMap": { "type": "object" },
+        "dateFormatHint": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "headerRow", "columnMap", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only operational audit record.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "deliveryId": { "type": "string", "maxLength": 128 },
+        "deliveryNumber": { "type": "string", "maxLength": 80 },
+        "accessToken": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "previousValue": { "type": "string", "maxLength": 1200 },
+        "newValue": { "type": "string", "maxLength": 1200 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "userId", "userRole", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/outlets/{outletId}": {
+      "schema": { "$ref": "#/entities/Outlet" },
+      "description": "Master originating outlets for deliveries."
+    },
+    "/couriers/{courierId}": {
+      "schema": { "$ref": "#/entities/Courier" },
+      "description": "Master courier directory."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Head Office users and RBAC roles."
+    },
+    "/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "Central delivery orders collection."
+    },
+    "/delivery_runs/{runId}": {
+      "schema": { "$ref": "#/entities/DeliveryRun" },
+      "description": "Courier dispatch runs grouping multiple deliveries."
+    },
+    "/courier_links/{accessToken}": {
+      "schema": { "$ref": "#/entities/CourierLink" },
+      "description": "Secret-token-indexed read-only run manifests for mobile couriers."
+    },
+    "/delivery_proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/DeliveryProof" },
+      "description": "Immutable proof of delivery records."
+    },
+    "/import_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "History of Excel imports."
+    },
+    "/import_mappings/{mappingId}": {
+      "schema": { "$ref": "#/entities/ImportMapping" },
+      "description": "Saved column mapping configurations."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit trail."
+    }
+  }
+}
